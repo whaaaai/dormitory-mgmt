@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>房间管理 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout" id="app-layout">
+    <main class="main">
+      <header class="header">
+        <h1 id="page-title">房间管理</h1>
+        <div class="btn-group">
+          <span id="username" style="color:var(--text-muted);font-size:0.875rem"></span>
+          <button class="btn btn-secondary btn-sm" id="logout-btn">退出</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="card">
+          <div class="card-header">
+            <h2>房间列表</h2>
+            <div class="btn-group">
+              <select class="form-control" id="filter-building" style="width:160px" onchange="loadRooms()">
+                <option value="">全部楼栋</option>
+              </select>
+              <button class="btn btn-primary btn-sm" onclick="openCreateModal()">添加房间</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>楼栋</th><th>房间号</th><th>床位总数</th><th>已入住</th><th>空余</th><th>操作</th></tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="room-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">添加房间</h3>
+        <button class="modal-close" onclick="closeModal('room-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="room-id">
+        <div class="form-group">
+          <label>所属楼栋</label>
+          <select class="form-control" id="room-building" required></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>房间号</label>
+            <input type="text" class="form-control" id="room-no" placeholder="如：301" required>
+          </div>
+          <div class="form-group">
+            <label>床位总数</label>
+            <input type="number" class="form-control" id="room-capacity" min="1" value="4" required>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('room-modal')">取消</button>
+        <button class="btn btn-primary" onclick="saveRoom()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    initLayout('房间管理', 'rooms');
+    let buildings = [];
+
+    async function loadBuildings() {
+      buildings = await api('/buildings');
+      const filter = document.getElementById('filter-building');
+      const select = document.getElementById('room-building');
+      const opts = buildings.map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+      filter.innerHTML = '<option value="">全部楼栋</option>' + opts;
+      select.innerHTML = opts;
+    }
+
+    async function loadRooms() {
+      const buildingId = document.getElementById('filter-building').value;
+      const q = buildingId ? `?building_id=${buildingId}` : '';
+      try {
+        const rooms = await api('/rooms' + q);
+        const tbody = document.getElementById('table-body');
+        if (!rooms.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无数据</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rooms.map(r => `
+          <tr>
+            <td>${r.building ? r.building.name : '-'}</td>
+            <td>${r.room_no}</td>
+            <td>${r.capacity}</td>
+            <td>${r.occupied}</td>
+            <td>${r.capacity - r.occupied}</td>
+            <td>
+              <div class="btn-group">
+                <button class="btn btn-secondary btn-sm" onclick='editRoom(${JSON.stringify(r)})'>编辑</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteRoom(${r.id})">删除</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openCreateModal() {
+      document.getElementById('modal-title').textContent = '添加房间';
+      document.getElementById('room-id').value = '';
+      document.getElementById('room-no').value = '';
+      document.getElementById('room-capacity').value = '4';
+      if (buildings.length) document.getElementById('room-building').value = buildings[0].id;
+      openModal('room-modal');
+    }
+
+    function editRoom(r) {
+      document.getElementById('modal-title').textContent = '编辑房间';
+      document.getElementById('room-id').value = r.id;
+      document.getElementById('room-building').value = r.building_id;
+      document.getElementById('room-no').value = r.room_no;
+      document.getElementById('room-capacity').value = r.capacity;
+      openModal('room-modal');
+    }
+
+    async function saveRoom() {
+      const id = document.getElementById('room-id').value;
+      const body = {
+        building_id: parseInt(document.getElementById('room-building').value),
+        room_no: document.getElementById('room-no').value,
+        capacity: parseInt(document.getElementById('room-capacity').value),
+      };
+      try {
+        if (id) {
+          await api(`/rooms/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        } else {
+          await api('/rooms', { method: 'POST', body: JSON.stringify(body) });
+        }
+        closeModal('room-modal');
+        showToast('保存成功');
+        loadRooms();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deleteRoom(id) {
+      if (!confirm('确定删除该房间？')) return;
+      try {
+        await api(`/rooms/${id}`, { method: 'DELETE' });
+        showToast('删除成功');
+        loadRooms();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadBuildings().then(loadRooms);
+  </script>
+</body>
+</html>

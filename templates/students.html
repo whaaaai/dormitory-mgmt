@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学生管理 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout" id="app-layout">
+    <main class="main">
+      <header class="header">
+        <h1 id="page-title">学生管理</h1>
+        <div class="btn-group">
+          <span id="username" style="color:var(--text-muted);font-size:0.875rem"></span>
+          <button class="btn btn-secondary btn-sm" id="logout-btn">退出</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="card">
+          <div class="card-header">
+            <h2>学生列表</h2>
+            <div class="btn-group">
+              <div class="search-bar">
+                <input type="text" class="form-control" id="search" placeholder="搜索学号/姓名/院系">
+                <button class="btn btn-secondary btn-sm" onclick="loadStudents()">搜索</button>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="openCreateModal()">添加学生</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>学号</th><th>姓名</th><th>性别</th><th>院系</th><th>电话</th><th>操作</th></tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="student-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">添加学生</h3>
+        <button class="modal-close" onclick="closeModal('student-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="student-id">
+        <div class="form-row">
+          <div class="form-group">
+            <label>学号</label>
+            <input type="text" class="form-control" id="student-no" required>
+          </div>
+          <div class="form-group">
+            <label>姓名</label>
+            <input type="text" class="form-control" id="student-name" required>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>性别</label>
+            <select class="form-control" id="student-gender">
+              <option value="男" selected>男</option>
+              <option value="女">女</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>院系</label>
+            <input type="text" class="form-control" id="student-dept">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>电话</label>
+          <input type="text" class="form-control" id="student-phone">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('student-modal')">取消</button>
+        <button class="btn btn-primary" onclick="saveStudent()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    initLayout('学生管理', 'students');
+
+    async function loadStudents() {
+      const keyword = document.getElementById('search').value;
+      const q = keyword ? `?keyword=${encodeURIComponent(keyword)}` : '';
+      try {
+        const students = await api('/students' + q);
+        const tbody = document.getElementById('table-body');
+        if (!students.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无数据</td></tr>';
+          return;
+        }
+        tbody.innerHTML = students.map(s => `
+          <tr>
+            <td>${s.student_no}</td>
+            <td>${s.name}</td>
+            <td>${s.gender}</td>
+            <td>${s.department || '-'}</td>
+            <td>${s.phone || '-'}</td>
+            <td>
+              <div class="btn-group">
+                <button class="btn btn-secondary btn-sm" onclick='editStudent(${JSON.stringify(s)})'>编辑</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteStudent(${s.id})">删除</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openCreateModal() {
+      document.getElementById('modal-title').textContent = '添加学生';
+      document.getElementById('student-id').value = '';
+      document.getElementById('student-no').value = '';
+      document.getElementById('student-name').value = '';
+      document.getElementById('student-gender').value = '男';
+      document.getElementById('student-dept').value = '';
+      document.getElementById('student-phone').value = '';
+      openModal('student-modal');
+    }
+
+    function editStudent(s) {
+      document.getElementById('modal-title').textContent = '编辑学生';
+      document.getElementById('student-id').value = s.id;
+      document.getElementById('student-no').value = s.student_no;
+      document.getElementById('student-name').value = s.name;
+      document.getElementById('student-gender').value = s.gender;
+      document.getElementById('student-dept').value = s.department || '';
+      document.getElementById('student-phone').value = s.phone || '';
+      openModal('student-modal');
+    }
+
+    async function saveStudent() {
+      const id = document.getElementById('student-id').value;
+      const studentNo = document.getElementById('student-no').value.trim();
+      const studentName = document.getElementById('student-name').value.trim();
+      const phone = document.getElementById('student-phone').value.trim();
+
+      if (!/^\d{10}$/.test(studentNo)) {
+        showToast('学号必须是10位数字', 'error');
+        return;
+      }
+      if (!studentName) {
+        showToast('姓名不能为空', 'error');
+        return;
+      }
+      if (!/^\d{11}$/.test(phone)) {
+        showToast('手机号必须是11位数字', 'error');
+        return;
+      }
+
+      const body = {
+        student_no: studentNo,
+        name: studentName,
+        gender: document.getElementById('student-gender').value || '男',
+        department: document.getElementById('student-dept').value.trim(),
+        phone,
+      };
+      try {
+        if (id) {
+          await api(`/students/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        } else {
+          await api('/students', { method: 'POST', body: JSON.stringify(body) });
+        }
+        closeModal('student-modal');
+        showToast('保存成功');
+        loadStudents();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deleteStudent(id) {
+      if (!confirm('确定删除该学生？')) return;
+      try {
+        await api(`/students/${id}`, { method: 'DELETE' });
+        showToast('删除成功');
+        loadStudents();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadStudents();
+  </script>
+</body>
+</html>

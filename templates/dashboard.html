@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>仪表盘 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout" id="app-layout">
+    <main class="main">
+      <header class="header">
+        <h1 id="page-title">仪表盘</h1>
+        <div class="btn-group">
+          <span id="username" style="color:var(--text-muted);font-size:0.875rem"></span>
+          <button class="btn btn-secondary btn-sm" id="logout-btn">退出</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="stats-grid" id="stats-grid">
+          <div class="stat-card"><div class="label">学生总数</div><div class="value" id="stat-students">-</div></div>
+          <div class="stat-card"><div class="label">楼栋数量</div><div class="value" id="stat-buildings">-</div></div>
+          <div class="stat-card"><div class="label">房间数量</div><div class="value" id="stat-rooms">-</div></div>
+          <div class="stat-card"><div class="label">已入住床位</div><div class="value" id="stat-occupied">-</div></div>
+          <div class="stat-card"><div class="label">空余床位</div><div class="value" id="stat-available">-</div></div>
+          <div class="stat-card"><div class="label">待处理报修</div><div class="value" id="stat-repairs">-</div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h2>快捷操作</h2></div>
+          <div class="card-body">
+            <div class="btn-group">
+              <a href="/students" class="btn btn-primary">添加学生</a>
+              <a href="/allocations" class="btn btn-primary">办理入住</a>
+              <a href="/repairs" class="btn btn-primary">查看报修</a>
+              <a href="/rooms" class="btn btn-secondary">管理房间</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="/static/js/app.js"></script>
+  <script>
+    initLayout('仪表盘', 'dashboard');
+
+    async function loadStats() {
+      try {
+        const stats = await api('/dashboard');
+        document.getElementById('stat-students').textContent = stats.student_count;
+        document.getElementById('stat-buildings').textContent = stats.building_count;
+        document.getElementById('stat-rooms').textContent = stats.room_count;
+        document.getElementById('stat-occupied').textContent = stats.occupied_beds;
+        document.getElementById('stat-available').textContent = stats.available_beds;
+        document.getElementById('stat-repairs').textContent = stats.pending_repairs;
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+    loadStats();
+  </script>
+</body>
+</html>

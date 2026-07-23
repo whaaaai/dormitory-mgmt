@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <h1>宿舍管理系统</h1>
+    <p>请使用管理员账号登录</p>
+    <form id="login-form">
+      <div class="form-group">
+        <label>用户名</label>
+        <input type="text" class="form-control" id="username" value="admin" required>
+      </div>
+      <div class="form-group">
+        <label>密码</label>
+        <input type="password" class="form-control" id="password" value="admin123" required>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;margin-top:0.5rem">登 录</button>
+    </form>
+  </div>
+  <script src="/static/js/app.js"></script>
+  <script>
+    if (getToken()) window.location.href = '/dashboard';
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '登录失败');
+        setAuth(data.token, data.user);
+        window.location.href = '/dashboard';
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

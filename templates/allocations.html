@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>入住管理 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout" id="app-layout">
+    <main class="main">
+      <header class="header">
+        <h1 id="page-title">入住管理</h1>
+        <div class="btn-group">
+          <span id="username" style="color:var(--text-muted);font-size:0.875rem"></span>
+          <button class="btn btn-secondary btn-sm" id="logout-btn">退出</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="card">
+          <div class="card-header">
+            <h2>住宿记录</h2>
+            <div class="btn-group">
+              <select class="form-control" id="filter-status" style="width:120px" onchange="loadAllocations()">
+                <option value="">全部状态</option>
+                <option value="active">在住</option>
+                <option value="checked_out">已退房</option>
+              </select>
+              <button class="btn btn-primary btn-sm" onclick="openCreateModal()">办理入住</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>学生</th><th>学号</th><th>楼栋</th><th>房间</th><th>床位</th><th>入住日期</th><th>退房日期</th><th>状态</th><th>操作</th></tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="allocation-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>办理入住</h3>
+        <button class="modal-close" onclick="closeModal('allocation-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>学生</label>
+          <select class="form-control" id="alloc-student" required></select>
+        </div>
+        <div class="form-group">
+          <label>房间</label>
+          <select class="form-control" id="alloc-room" required></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>床位号</label>
+            <input type="number" class="form-control" id="alloc-bed" min="1" value="1" required>
+          </div>
+          <div class="form-group">
+            <label>入住日期</label>
+            <input type="date" class="form-control" id="alloc-checkin" required>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('allocation-modal')">取消</button>
+        <button class="btn btn-primary" onclick="saveAllocation()">确认入住</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    initLayout('入住管理', 'allocations');
+
+    async function loadAllocations() {
+      const status = document.getElementById('filter-status').value;
+      const q = status ? `?status=${status}` : '';
+      try {
+        const list = await api('/allocations' + q);
+        const tbody = document.getElementById('table-body');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="9" class="empty-state">暂无数据</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(a => `
+          <tr>
+            <td>${a.student ? a.student.name : '-'}</td>
+            <td>${a.student ? a.student.student_no : '-'}</td>
+            <td>${a.room && a.room.building ? a.room.building.name : '-'}</td>
+            <td>${a.room ? a.room.room_no : '-'}</td>
+            <td>${a.bed_no} 号床</td>
+            <td>${formatDate(a.check_in)}</td>
+            <td>${formatDate(a.check_out)}</td>
+            <td>${statusBadge(a.status)}</td>
+            <td>
+              ${a.status === 'active' ? `<button class="btn btn-danger btn-sm" onclick="checkout(${a.id})">退房</button>` : '-'}
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function openCreateModal() {
+      const [students, rooms] = await Promise.all([api('/students'), api('/rooms')]);
+      document.getElementById('alloc-student').innerHTML = students.map(s =>
+        `<option value="${s.id}">${s.name} (${s.student_no})</option>`
+      ).join('');
+      document.getElementById('alloc-room').innerHTML = rooms
+        .filter(r => r.occupied < r.capacity)
+        .map(r => `<option value="${r.id}">${r.building ? r.building.name : ''} ${r.room_no} (${r.occupied}/${r.capacity})</option>`)
+        .join('');
+      document.getElementById('alloc-bed').value = '1';
+      document.getElementById('alloc-checkin').value = new Date().toISOString().split('T')[0];
+      openModal('allocation-modal');
+    }
+
+    async function saveAllocation() {
+      const body = {
+        student_id: parseInt(document.getElementById('alloc-student').value),
+        room_id: parseInt(document.getElementById('alloc-room').value),
+        bed_no: parseInt(document.getElementById('alloc-bed').value),
+        check_in: document.getElementById('alloc-checkin').value + 'T00:00:00Z',
+      };
+      try {
+        await api('/allocations', { method: 'POST', body: JSON.stringify(body) });
+        closeModal('allocation-modal');
+        showToast('入住登记成功');
+        loadAllocations();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function checkout(id) {
+      if (!confirm('确定办理退房？')) return;
+      try {
+        await api(`/allocations/${id}/checkout`, { method: 'PUT' });
+        showToast('退房成功');
+        loadAllocations();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadAllocations();
+  </script>
+</body>
+</html>

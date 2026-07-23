@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>楼栋管理 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout" id="app-layout">
+    <main class="main">
+      <header class="header">
+        <h1 id="page-title">楼栋管理</h1>
+        <div class="btn-group">
+          <span id="username" style="color:var(--text-muted);font-size:0.875rem"></span>
+          <button class="btn btn-secondary btn-sm" id="logout-btn">退出</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="card">
+          <div class="card-header">
+            <h2>楼栋列表</h2>
+            <button class="btn btn-primary btn-sm" onclick="openCreateModal()">添加楼栋</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>名称</th><th>类型</th><th>楼层数</th><th>操作</th></tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="building-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">添加楼栋</h3>
+        <button class="modal-close" onclick="closeModal('building-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="building-id">
+        <div class="form-group">
+          <label>楼栋名称</label>
+          <input type="text" class="form-control" id="building-name" placeholder="如：1号楼" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>类型</label>
+            <select class="form-control" id="building-gender">
+              <option value="男">男生宿舍</option>
+              <option value="女">女生宿舍</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>楼层数</label>
+            <input type="number" class="form-control" id="building-floors" min="1" value="6" required>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('building-modal')">取消</button>
+        <button class="btn btn-primary" onclick="saveBuilding()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    initLayout('楼栋管理', 'buildings');
+
+    async function loadBuildings() {
+      try {
+        const buildings = await api('/buildings');
+        const tbody = document.getElementById('table-body');
+        if (!buildings.length) {
+          tbody.innerHTML = '<tr><td colspan="4" class="empty-state">暂无数据</td></tr>';
+          return;
+        }
+        tbody.innerHTML = buildings.map(b => `
+          <tr>
+            <td>${b.name}</td>
+            <td>${b.gender === '男' ? '男生宿舍' : '女生宿舍'}</td>
+            <td>${b.floors} 层</td>
+            <td>
+              <div class="btn-group">
+                <button class="btn btn-secondary btn-sm" onclick='editBuilding(${JSON.stringify(b)})'>编辑</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteBuilding(${b.id})">删除</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function openCreateModal() {
+      document.getElementById('modal-title').textContent = '添加楼栋';
+      document.getElementById('building-id').value = '';
+      document.getElementById('building-name').value = '';
+      document.getElementById('building-gender').value = '男';
+      document.getElementById('building-floors').value = '6';
+      openModal('building-modal');
+    }
+
+    function editBuilding(b) {
+      document.getElementById('modal-title').textContent = '编辑楼栋';
+      document.getElementById('building-id').value = b.id;
+      document.getElementById('building-name').value = b.name;
+      document.getElementById('building-gender').value = b.gender;
+      document.getElementById('building-floors').value = b.floors;
+      openModal('building-modal');
+    }
+
+    async function saveBuilding() {
+      const id = document.getElementById('building-id').value;
+      const body = {
+        name: document.getElementById('building-name').value,
+        gender: document.getElementById('building-gender').value,
+        floors: parseInt(document.getElementById('building-floors').value),
+      };
+      try {
+        if (id) {
+          await api(`/buildings/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        } else {
+          await api('/buildings', { method: 'POST', body: JSON.stringify(body) });
+        }
+        closeModal('building-modal');
+        showToast('保存成功');
+        loadBuildings();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deleteBuilding(id) {
+      if (!confirm('确定删除该楼栋？')) return;
+      try {
+        await api(`/buildings/${id}`, { method: 'DELETE' });
+        showToast('删除成功');
+        loadBuildings();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadBuildings();
+  </script>
+</body>
+</html>

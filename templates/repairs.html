@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>报修管理 - 宿舍管理系统</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="layout" id="app-layout">
+    <main class="main">
+      <header class="header">
+        <h1 id="page-title">报修管理</h1>
+        <div class="btn-group">
+          <span id="username" style="color:var(--text-muted);font-size:0.875rem"></span>
+          <button class="btn btn-secondary btn-sm" id="logout-btn">退出</button>
+        </div>
+      </header>
+      <div class="content">
+        <div class="card">
+          <div class="card-header">
+            <h2>报修列表</h2>
+            <div class="btn-group">
+              <select class="form-control" id="filter-status" style="width:120px" onchange="loadRepairs()">
+                <option value="">全部状态</option>
+                <option value="pending">待处理</option>
+                <option value="processing">处理中</option>
+                <option value="completed">已完成</option>
+              </select>
+              <button class="btn btn-primary btn-sm" onclick="openCreateModal()">新建报修</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>报修人</th><th>楼栋</th><th>房间</th><th>问题描述</th><th>状态</th><th>提交时间</th><th>操作</th></tr>
+              </thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="repair-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>新建报修</h3>
+        <button class="modal-close" onclick="closeModal('repair-modal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>报修学生</label>
+          <select class="form-control" id="repair-student" required></select>
+        </div>
+        <div class="form-group">
+          <label>房间</label>
+          <select class="form-control" id="repair-room" required></select>
+        </div>
+        <div class="form-group">
+          <label>问题描述</label>
+          <textarea class="form-control" id="repair-desc" rows="4" placeholder="请描述需要维修的问题" required></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('repair-modal')">取消</button>
+        <button class="btn btn-primary" onclick="saveRepair()">提交</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+  <script>
+    initLayout('报修管理', 'repairs');
+
+    async function loadRepairs() {
+      const status = document.getElementById('filter-status').value;
+      const q = status ? `?status=${status}` : '';
+      try {
+        const list = await api('/repairs' + q);
+        const tbody = document.getElementById('table-body');
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="empty-state">暂无数据</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map(r => `
+          <tr>
+            <td>${r.student ? r.student.name : '-'}</td>
+            <td>${r.room && r.room.building ? r.room.building.name : '-'}</td>
+            <td>${r.room ? r.room.room_no : '-'}</td>
+            <td>${r.description}</td>
+            <td>${statusBadge(r.status)}</td>
+            <td>${formatDate(r.created_at)}</td>
+            <td>
+              <div class="btn-group">
+                ${r.status === 'pending' ? `<button class="btn btn-secondary btn-sm" onclick="updateStatus(${r.id}, 'processing')">开始处理</button>` : ''}
+                ${r.status === 'processing' ? `<button class="btn btn-primary btn-sm" onclick="updateStatus(${r.id}, 'completed')">完成</button>` : ''}
+                <button class="btn btn-danger btn-sm" onclick="deleteRepair(${r.id})">删除</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function openCreateModal() {
+      const [students, rooms] = await Promise.all([api('/students'), api('/rooms')]);
+      document.getElementById('repair-student').innerHTML = students.map(s =>
+        `<option value="${s.id}">${s.name} (${s.student_no})</option>`
+      ).join('');
+      document.getElementById('repair-room').innerHTML = rooms.map(r =>
+        `<option value="${r.id}">${r.building ? r.building.name : ''} ${r.room_no}</option>`
+      ).join('');
+      document.getElementById('repair-desc').value = '';
+      openModal('repair-modal');
+    }
+
+    async function saveRepair() {
+      const body = {
+        student_id: parseInt(document.getElementById('repair-student').value),
+        room_id: parseInt(document.getElementById('repair-room').value),
+        description: document.getElementById('repair-desc').value,
+      };
+      try {
+        await api('/repairs', { method: 'POST', body: JSON.stringify(body) });
+        closeModal('repair-modal');
+        showToast('报修提交成功');
+        loadRepairs();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function updateStatus(id, status) {
+      try {
+        await api(`/repairs/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) });
+        showToast('状态更新成功');
+        loadRepairs();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deleteRepair(id) {
+      if (!confirm('确定删除该报修记录？')) return;
+      try {
+        await api(`/repairs/${id}`, { method: 'DELETE' });
+        showToast('删除成功');
+        loadRepairs();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    loadRepairs();
+  </script>
+</body>
+</html>
